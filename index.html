@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مجموعة الراعي الكشفية</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        :root { --primary: #1a2a3a; --accent: #3498db; --danger: #e74c3c; --success: #2ecc71; --bg: #f0f2f5; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); margin: 0; padding-bottom: 90px; color: #333; }
+        #login-screen { position: fixed; inset: 0; background: var(--primary); z-index: 3000; display: flex; align-items: center; justify-content: center; }
+        .login-card { background: white; padding: 30px; border-radius: 25px; width: 85%; max-width: 350px; text-align: center; }
+        .top-header { background: var(--accent); color: white; padding: 20px; border-radius: 0 0 25px 25px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .top-header select { background: white; border: none; padding: 8px 15px; border-radius: 12px; font-weight: bold; }
+        .container { padding: 0 15px; }
+        .card { background: white; border-radius: 20px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .card-title { display: flex; align-items: center; gap: 10px; font-weight: bold; margin-bottom: 15px; }
+        .days-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .day-box { background: #f8f9fa; padding: 10px; border-radius: 15px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; border: 2px solid transparent; }
+        .day-box.active { background: var(--accent); color: white; }
+        .table-wrapper { overflow-x: auto; border-radius: 15px; border: 1px solid #eee; background: white; }
+        table { width: 100%; border-collapse: collapse; min-width: 800px; }
+        th { background: var(--primary); color: white; padding: 12px 5px; font-size: 0.75rem; }
+        td { padding: 10px 5px; text-align: center; border-bottom: 1px solid #eee; font-size: 0.85rem; }
+        .id-col { background: #f8f9fa; font-weight: bold; width: 30px; }
+        .name-col { text-align: right; padding-right: 15px; font-weight: bold; width: 150px; }
+        .day-cell { cursor: pointer; min-width: 45px; }
+        .is-p { background: #e8f5e9; color: var(--success); font-weight: bold; }
+        .is-p::after { content: '✔'; }
+        .stat-col { font-weight: bold; background: #f0f7ff; width: 40px; }
+        .bottom-nav { position: fixed; bottom: 0; width: 100%; background: #1a2a3a; display: flex; height: 75px; z-index: 2000; }
+        .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #94a3b8; cursor: pointer; }
+        .nav-item.active { background: #2c3e50; color: white; border-top: 4px solid var(--accent); }
+        .input-style { width: 100%; padding: 15px; border-radius: 15px; border: 1px solid #ddd; margin-bottom: 10px; box-sizing: border-box; }
+        .btn-main { width: 100%; padding: 15px; border-radius: 15px; border: none; font-weight: bold; color: white; cursor: pointer; }
+        .member-row { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #eee; }
+        .del-btn { color: var(--danger); cursor: pointer; font-weight: bold; }
+        @media print { .no-print, .bottom-nav, #login-screen { display: none !important; } .container { display: block; } table { width: 100% !important; border: 1px solid #000; } th, td { border: 1px solid #000; } }
+    </style>
+</head>
+<body>
+
+<div id="login-screen">
+    <div class="login-card">
+        <h2 style="color: var(--primary)">مجموعة الراعي</h2>
+        <input type="password" id="pass" class="input-style" placeholder="كلمة المرور">
+        <button class="btn-main" style="background: var(--accent)" onclick="login()">دخول</button>
+    </div>
+</div>
+
+<div id="app" style="display: none;">
+    <div class="top-header no-print">
+        <div style="font-weight: bold;">الفصل النشط:</div>
+        <select id="classSelector" onchange="switchClass()"></select>
+    </div>
+
+    <div class="container">
+        <div id="page-scan" class="page">
+            <div class="card">
+                <div class="card-title">📸 مسح كود الحضور</div>
+                <div id="reader" style="width: 100%; border-radius: 15px; overflow: hidden; background: #000;"></div>
+                <button class="btn-main no-print" style="background: var(--primary); margin-top:15px" onclick="startQR()">🔄 تشغيل الكاميرا</button>
+                <div id="status" style="text-align: center; margin-top: 15px; font-weight: bold; color: var(--accent);">بانتظار المسح...</div>
+            </div>
+        </div>
+
+        <div id="page-admin" class="page" style="display: none;">
+            <div class="card no-print">
+                <div class="card-title">⚙️ إعدادات الفريق</div>
+                <div class="days-grid" id="days-config"></div>
+            </div>
+            <div class="card no-print">
+                <div class="card-title">👥 إضافة أسماء</div>
+                <textarea id="nameInput" class="input-style" style="height:80px" placeholder="كل اسم في سطر..."></textarea>
+                <button class="btn-main" style="background: var(--success)" onclick="addNames()">حفظ الأسماء 🚀</button>
+            </div>
+            <div class="card no-print">
+                <div class="card-title">🗑️ حذف أسماء</div>
+                <div id="members-list" style="max-height: 150px; overflow-y: auto;"></div>
+            </div>
+            <div class="card">
+                <div class="card-title">📅 تقرير الحضور (اضغط على الخانة للتحضير اليدوي)</div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead><tr id="h-row"></tr></thead>
+                        <tbody id="b-rows"></tbody>
+                    </table>
+                </div>
+                <button class="btn-main no-print" style="background: var(--primary); margin-top:20px;" onclick="window.print()">🖨️ طباعة</button>
+            </div>
+        </div>
+    </div>
+
+    <nav class="bottom-nav no-print">
+        <div class="nav-item active" id="nav-scan" onclick="show('scan')"><span>📸</span><span>الحضور</span></div>
+        <div class="nav-item" id="nav-admin" onclick="show('admin')"><span>📊</span><span>الإدارة</span></div>
+    </nav>
+</div>
+
+<script>
+    const daysArr = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+    let db = JSON.parse(localStorage.getItem('RAI_ULTIMATE_V1')) || {
+        active: "كشافة",
+        classes: { "كشافة": { members: [], logs: {}, serviceDays: [5] } }
+    };
+
+    function login() {
+        if(document.getElementById('pass').value === "1234") {
+            sessionStorage.setItem('AUTH', 'YES');
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('app').style.display = 'block';
+            init();
+        }
+    }
+
+    function init() { renderDays(); refresh(); startQR(); }
+
+    function show(p) {
+        document.querySelectorAll('.page').forEach(x => x.style.display = 'none');
+        document.getElementById('page-'+p).style.display = 'block';
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        document.getElementById('nav-'+p).classList.add('active');
+        if(p === 'admin') refresh();
+    }
+
+    function renderDays() {
+        let sd = db.classes[db.active].serviceDays;
+        document.getElementById('days-config').innerHTML = daysArr.map((d, i) => `
+            <div class="day-box ${sd.includes(i)?'active':''}" onclick="toggleDay(${i})">
+                <span>${d}</span><span>${sd.includes(i)?'✔️':''}</span>
+            </div>
+        `).join('');
+    }
+
+    function toggleDay(i) {
+        let sd = db.classes[db.active].serviceDays;
+        if(sd.includes(i)) db.classes[db.active].serviceDays = sd.filter(x => x !== i);
+        else db.classes[db.active].serviceDays.push(i);
+        save(); renderDays();
+    }
+
+    function refresh() {
+        let cls = db.classes[db.active];
+        document.getElementById('classSelector').innerHTML = Object.keys(db.classes).map(c => `<option ${c===db.active?'selected':''}>${c}</option>`).join('');
+        document.getElementById('members-list').innerHTML = cls.members.map(m => `
+            <div class="member-row"><span>${m}</span><span class="del-btn" onclick="delM('${m}')">حذف ❌</span></div>
+        `).join('');
+
+        let now = new Date(), m = now.getMonth(), y = now.getFullYear();
+        let daysInMonth = new Date(y, m+1, 0).getDate();
+        let serviceDates = [];
+        for(let i=1; i<=daysInMonth; i++) {
+            let d = new Date(y, m, i);
+            if(cls.serviceDays.includes(d.getDay())) serviceDates.push({num: i, name: daysArr[d.getDay()]});
+        }
+
+        let h = '<th class="id-col">م</th><th class="name-col">الاسم</th>' + 
+            serviceDates.map(sd => `<th>${sd.name}<br>${sd.num}/${m+1}</th>`).join('') + 
+            '<th class="stat-col">ح</th><th class="stat-col">غ</th><th class="stat-col">%</th>';
+        document.getElementById('h-row').innerHTML = h;
+
+        document.getElementById('b-rows').innerHTML = cls.members.sort().map((m, idx) => {
+            let pCount = 0;
+            let row = `<td class="id-col">${idx+1}</td><td class="name-col">${m}</td>`;
+            serviceDates.forEach(sd => {
+                let key = `${y}-${m+1}-${sd.num}`;
+                let ok = cls.logs[m] && cls.logs[m].includes(key);
+                if(ok) pCount++;
+                row += `<td class="day-cell ${ok?'is-p':''}" onclick="toggleM('${m}','${key}')"></td>`;
+            });
+            let per = serviceDates.length ? Math.round((pCount / serviceDates.length) * 100) : 0;
+            return `<tr>${row}<td class="stat-col">${pCount}</td><td class="stat-col">${serviceDates.length - pCount}</td><td class="stat-col">${per}%</td></tr>`;
+        }).join('');
+    }
+
+    function toggleM(name, key) {
+        if(!db.classes[db.active].logs[name]) db.classes[db.active].logs[name] = [];
+        let logs = db.classes[db.active].logs[name];
+        if(logs.includes(key)) db.classes[db.active].logs[name] = logs.filter(x => x !== key);
+        else db.classes[db.active].logs[name].push(key);
+        save();
+    }
+
+    function addNames() {
+        document.getElementById('nameInput').value.split('\n').forEach(n => {
+            let t = n.trim(); if(t && !db.classes[db.active].members.includes(t)) db.classes[db.active].members.push(t);
+        });
+        document.getElementById('nameInput').value = ''; save();
+    }
+
+    function delM(n) { if(confirm(`حذف ${n}؟`)) { db.classes[db.active].members = db.classes[db.active].members.filter(x => x !== n); save(); } }
+    function save() { localStorage.setItem('RAI_ULTIMATE_V1', JSON.stringify(db)); refresh(); }
+    function switchClass() { db.active = document.getElementById('classSelector').value; renderDays(); save(); }
+
+    let scanner;
+    async function startQR() {
+        if(scanner) await scanner.stop().catch(()=>{});
+        scanner = new Html5Qrcode("reader");
+        scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+            let name = text.trim(), cls = db.classes[db.active];
+            if(cls.members.includes(name)) {
+                let now = new Date(), key = `${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}`;
+                if(!cls.serviceDays.includes(now.getDay())) { cls.serviceDays.push(now.getDay()); renderDays(); }
+                if(!cls.logs[name]) cls.logs[name] = [];
+                if(!cls.logs[name].includes(key)) {
+                    cls.logs[name].push(key); save();
+                    new Audio('https://www.soundjay.com/buttons/beep-07a.mp3').play().catch(()=>{});
+                    document.getElementById('status').innerHTML = `<span style="color:var(--success)">✅ سجلت: ${name}</span>`;
+                }
+            }
+        }).catch(()=>{});
+    }
+
+    if(sessionStorage.getItem('AUTH')) { document.getElementById('login-screen').style.display='none'; document.getElementById('app').style.display='block'; init(); }
+</script>
+</body>
+</html>
